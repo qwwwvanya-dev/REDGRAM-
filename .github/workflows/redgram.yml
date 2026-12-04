@@ -9,12 +9,12 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout REDGRAM
+      - name: Checkout source
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Install Java
+      - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -22,19 +22,22 @@ jobs:
 
       - name: Install Android SDK
         uses: android-actions/setup-android@v3
+        continue-on-error: true
 
-      - name: Install NDK
-        run: sdkmanager "ndk;27.2.12479018"
+      - name: Install Android components
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager "platform-tools" "platforms;android-36" "ndk;27.2.12479018"
 
-      - name: Build APK
+      - name: Build
         run: |
           chmod +x gradlew
-          ./gradlew assembleAfatDebug
+          ./gradlew assembleAfatDebug --stacktrace
 
-      - name: Save APK
+      - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: REDGRAM-APK
-          path: |
-            **/build/outputs/apk/**/*.apk
-            
+          path: "**/build/outputs/apk/**/*.apk"
+          
