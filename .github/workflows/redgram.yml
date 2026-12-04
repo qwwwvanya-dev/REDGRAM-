@@ -1,5 +1,5 @@
 
-name: REDGRAM Android APK
+name: REDGRAM APK
 
 on:
   workflow_dispatch:
@@ -9,27 +9,36 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout source
+      - name: Checkout
         uses: actions/checkout@v4
         with:
           submodules: recursive
 
-      - name: Set up Java
+      - name: Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
+      - name: Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Install Android components
-        shell: bash
+      - name: Install SDK and NDK
         run: |
           yes | sdkmanager --licenses
           sdkmanager "platform-tools" "platforms;android-36" "ndk;27.2.12479018"
 
-      - name: Check Gradle tasks
+      - name: Build REDGRAM
         run: |
           chmod +x gradlew
-          ./gradlew tasks --all
+          ./gradlew assembleAfatDebug --stacktrace
+
+      - name: Upload APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: REDGRAM-APK
+          path: |
+            **/build/outputs/apk/**/*.apk
+          if-no-files-found: error
+          
