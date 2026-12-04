@@ -9,43 +9,74 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout source
+      - name: Checkout Telegram source
         uses: actions/checkout@v5
         with:
           submodules: recursive
 
-      - name: Set up Java
+      - name: Setup Java
         uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: Install Android SDK
-        shell: bash
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          packages: ''
+
+      - name: Install Android requirements
         run: |
-          export ANDROID_HOME=/usr/local/lib/android/sdk
-          export ANDROID_SDK_ROOT=$ANDROID_HOME
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/16.0/bin/sdkmanager"
-
-          yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses
-
-          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" \
-            "platform-tools" \
+          sdkmanager "platform-tools" \
             "platforms;android-36" \
             "build-tools;36.0.0" \
             "ndk;27.2.12479018" \
             "cmake;3.22.1"
 
-      - name: Build REDGRAM
+      - name: Configure REDGRAM API
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          p = Path("TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java")
+          s = p.read_text()
+
+          app_id = os.environ["TG_API_ID"]
+          app_hash = os.environ["TG_API_HASH"]
+
+          if not app_id.isdigit() or not app_hash:
+              raise SystemExit("Missing or invalid GitHub API secrets")
+
+          s, n1 = re.subn(
+              r'public static int APP_ID = \d+;',
+              f'public static int APP_ID = {app_id};', s
+          )
+          s, n2 = re.subn(
+              r'public static String APP_HASH = "[^"]*";',
+              f'public static String APP_HASH = "{app_hash}";', s
+          )
+
+          if n1 != 1 or n2 != 1:
+              raise SystemExit("Could not locate API fields in BuildVars.java")
+
+          p.write_text(s)
+          print("REDGRAM API configured")
+          PY
+
+      - name: Build REDGRAM APK
         run: |
           chmod +x gradlew
-          ./gradlew assembleAfatDebug --stacktrace
+          ./gradlew --no-daemon :TMessagesProj_AppStandalone:assembleAfatDebug --stacktrace
 
-      - name: Upload APK
+      - name: Upload REDGRAM APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: REDGRAM-APK
-          path: "**/build/outputs/apk/**/*.apk"
+          path: TMessagesProj_AppStandalone/build/outputs/apk/**/*.apk
           if-no-files-found: error
           
